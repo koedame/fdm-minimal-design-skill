@@ -3,11 +3,15 @@ version: 2
 # Actions and the deploy tool (npm) get version updates once a week. The Python environment is a tested, pinned set
 # (requirements.txt from requirements.in), so it gets security updates only: open-pull-requests-limit 0 stops the
 # version updates, while each security alert still gets its own pull request.
+# Every entry waits 7 days after a release before proposing it (cooldown), so a malicious version that is found and
+# pulled within days of its release is never proposed. The cooldown does not delay security updates.
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       # The init and analyze steps of CodeQL must run the same version, so a
       # pull request that bumps only one of them fails the scan.
@@ -17,6 +21,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       npm-minor-patch:
         update-types: ["minor", "patch"]
@@ -24,4 +30,6 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 0
