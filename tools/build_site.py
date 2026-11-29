@@ -9,6 +9,8 @@ The list is built from models/ (model.json, preview.png, design.py) and from the
 new model needs no change here. The output is plain files for any static host:
 
   index.html                 the home page; the list links to the page of each model
+  og-image.png               the image of a shared link of the home page (og:image, 1200 x 630): a frame of a model
+                             page in a browser, with the name and one line. A copy of site/og-image.png
   index.md                   the home page in Markdown, for agents (<link rel="alternate" type="text/markdown">)
   llms.txt                   what the site is and the Markdown version of every model page, for agents
   models/<id>/index.html     the page of one model (/models/<id>/): its name, parts and downloads are in the HTML,
@@ -59,6 +61,8 @@ CATALOG = SKILL_DIR / "references" / "05_catalog.md"
 REPO_URL = "https://github.com/koedame/fdm-minimal-design-skill"
 SITE_URL = "https://fdm-minimal-design.koeda.me"   # the custom domain of wrangler.jsonc; canonical and shared links
 SITE_NAME = "fdm-minimal-design"
+HOME_IMAGE = ("/og-image.png", (1200, 630),   # site/og-image.png; the size shared links ask for (1.91:1)
+              "The name fdm-minimal-design and one line about it, beside the 3D view of the radio sample on its page")
 THUMB_SIZE = (480, 384)        # 2x the widest list cell on a desktop, same 5:4 as preview.png
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 MARK = "<!-- Written by tools/build_site.py"   # in every page it writes; --out is emptied only when index.html has it
@@ -310,7 +314,7 @@ def page(entries):
     made = [e for e in entries if e["group"] == "models"]
     return fill("index.html", {
         "<!--HEAD-->": head(f"{SITE_NAME} — an agent skill for minimal objects printed in FDM", HOME_DESCRIPTION, "/",
-                            home_ld(entries, HOME_DESCRIPTION)),
+                            home_ld(entries, HOME_DESCRIPTION), image=HOME_IMAGE),
         "<!--MODELS-->": section("models", made, "Models", "Designed with the skill. Select one to turn it in 3D.",
                                  "None yet. The samples below show what the skill makes."),
         "<!--SAMPLES-->": section("samples", samples, "Samples",
@@ -535,6 +539,7 @@ def build(out, models_dir=models.MODELS_DIR, ids=None, workers=None):
     for name in ("three.min.js", "fdm-viewer.js", "part-menu.js", "dimensions.js", "three-LICENSE.txt"):
         shutil.copyfile(os.path.join(viewer.VIEWER_DIR, name), out / "viewer" / name)
     shutil.copyfile(SITE_DIR / "site.js", out / "site.js")
+    shutil.copyfile(SITE_DIR / HOME_IMAGE[0].lstrip("/"), out / HOME_IMAGE[0].lstrip("/"))
     sample_titles = {e["id"]: e["title"] for e in sample_entries()}
     pages = {"index.html": page(entries), "404.html": fill("404.html", {})}
     for i, e in enumerate(entries):
