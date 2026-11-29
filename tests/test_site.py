@@ -9,6 +9,7 @@ import zipfile
 from html.parser import HTMLParser
 
 import pytest
+from PIL import Image
 
 from conftest import FIXTURE, ROOT
 import build_site as site_tool   # tools/build_site.py
@@ -101,6 +102,16 @@ def test_when_a_model_page_is_shared_or_found_it_has_its_own_title_description_c
     assert meta["twitter:card"] == "summary_large_image"
     home = head_tags(built[2])
     assert home["canonical"] == site_tool.SITE_URL + "/" and home["description"] != meta["description"]
+
+
+def test_when_the_home_page_is_shared_its_card_has_a_1200_by_630_png_on_the_site(built):
+    out, _, html = built
+    meta = head_tags(html)
+    assert meta["og:image"] == site_tool.SITE_URL + "/og-image.png"
+    assert meta["twitter:card"] == "summary_large_image"
+    assert (meta["og:image:width"], meta["og:image:height"]) == ("1200", "630") and meta["og:image:alt"]
+    with Image.open(out / "og-image.png") as im:
+        assert im.format == "PNG" and im.size == (1200, 630)
 
 
 def test_when_the_site_is_built_the_sitemap_lists_the_home_page_and_every_model_page_and_robots_points_to_it(built):
