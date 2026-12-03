@@ -1,6 +1,7 @@
 import base64
 import html
 import json
+import math
 import re
 import struct
 import sys
@@ -181,3 +182,45 @@ def test_when_a_model_is_meshed_the_triangles_cover_the_shape(tmp_path):
     xs, ys, zs = pos[0::3], pos[1::3], pos[2::3]
     assert (max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs)) == pytest.approx((10, 20, 30))
     assert len(idx) == 12 * 3 and max(idx) < len(pos) // 3
+
+
+@pytest.fixture
+def grille():
+    """A plate with 25 small round holes, the case where the angular tolerance sets the size of the mesh."""
+    plate = cq.Workplane("XY").box(30, 30, 2).faces(">Z").workplane() \
+        .rarray(5, 5, 5, 5).hole(2.5)
+    fdm_samples.SAMPLES["_test_grille"] = lambda: {"plate": fdm_samples.Part(plate, plate, fdm_samples.DARK)}
+    yield "_test_grille"
+    del fdm_samples.SAMPLES["_test_grille"]
+
+
+def test_when_model_json_gives_no_viewer_the_mesh_uses_the_default_tolerances(grille):
+    data, _ = viewer.model(grille, {})
+    assert (data["tolerance"], data["angular_tolerance"]) == (viewer.TOLERANCE, viewer.ANGULAR_TOLERANCE)
+
+
+def test_when_model_json_gives_a_larger_angular_tolerance_the_holes_get_fewer_triangles(grille):
+    fine, fine_glb = viewer.model(grille, {})
+    coarse, coarse_glb = viewer.model(grille, {"viewer": {"angular_tolerance": 0.8}})
+    assert (coarse["tolerance"], coarse["angular_tolerance"]) == (viewer.TOLERANCE, 0.8)
+    assert len(coarse_glb) < 0.75 * len(fine_glb)
+
+
+def test_when_tolerances_are_passed_to_model_they_override_model_json(grille):
+    data, _ = viewer.model(grille, {"viewer": {"tolerance": 0.2, "angular_tolerance": 0.8}}, tolerance=0.1, angular=0.5)
+    assert (data["tolerance"], data["angular_tolerance"]) == (0.1, 0.5)
+
+
+def test_when_a_larger_angular_tolerance_is_used_a_small_hole_stays_within_the_distance_tolerance():
+    hole = viewer.shape_of(cq.Workplane("XY").cylinder(4, 1.25))
+    pos, _ = viewer.tessellate(hole, viewer.TOLERANCE, 0.8)
+    rim = sorted({round(math.atan2(y, x), 4) for x, y in zip(pos[0::3], pos[1::3]) if abs(math.hypot(x, y) - 1.25) < 1e-3})
+    assert 1.25 * (1 - math.cos(math.pi / len(rim))) <= viewer.TOLERANCE
+
+
+def test_when_the_cli_is_given_an_angular_tolerance_it_overrides_model_json(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["viewer.py", "001_pen_cup", "--module", str(FIXTURE / "design.py"),
+                                      "--out", str(tmp_path), "--angular-tolerance", "0.6"])
+    viewer.main()
+    data, _ = embedded((tmp_path / "001_pen_cup.html").read_text(encoding="utf-8"))
+    assert (data["tolerance"], data["angular_tolerance"]) == (viewer.TOLERANCE, 0.6)

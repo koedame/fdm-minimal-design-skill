@@ -16,6 +16,7 @@
     {"part": "grille", "against": "body", "slide": [0, -1, 0], "free": [0, 5, 20]},
     {"part": "grille", "against": "baffle", "slide": [0, -1, 0], "free": [0, 5], "stop": [-0.5]}
   ],
+  "viewer": {"angular_tolerance": 0.8},
   "tags": ["audio", "speaker", "shelf"],
   "printed": false,
   "license": "CC-BY-4.0"

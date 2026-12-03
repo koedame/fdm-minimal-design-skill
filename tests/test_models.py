@@ -179,6 +179,23 @@ def test_when_view_has_no_direction_check_reports_it(models_dir):
     assert any(p.startswith("model.json: 'view' must be") for p in problems_of(models_dir))
 
 
+def test_when_viewer_gives_the_mesh_tolerances_as_positive_numbers_check_accepts_it(models_dir):
+    edit_json(models_dir / "001_pen_cup" / "model.json", viewer={"tolerance": 0.1, "angular_tolerance": 0.8})
+    assert problems_of(models_dir) == []
+
+
+def test_when_viewer_has_an_unknown_key_or_is_empty_check_reports_it(models_dir):
+    for bad in ({"angle": 0.8}, {}, [0.8]):
+        edit_json(models_dir / "001_pen_cup" / "model.json", viewer=bad)
+        assert any(p.startswith("model.json: 'viewer' must be") for p in problems_of(models_dir)), bad
+
+
+def test_when_a_viewer_tolerance_is_not_a_positive_number_check_names_it(models_dir):
+    edit_json(models_dir / "001_pen_cup" / "model.json", viewer={"tolerance": 0, "angular_tolerance": True})
+    assert {"model.json: viewer.tolerance must be a positive number",
+            "model.json: viewer.angular_tolerance must be a positive number"} <= set(problems_of(models_dir))
+
+
 def test_when_a_bought_part_is_not_marked_ref_in_model_json_check_reports_it(models_dir):
     with_lid_and_pen(models_dir)
     meta_path = models_dir / "001_pen_cup" / "model.json"

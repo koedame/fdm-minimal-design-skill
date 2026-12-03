@@ -90,6 +90,7 @@ report a rationale.md that names one.
 | `license` | string | Always `"CC-BY-4.0"` (the model and its images; `design.py` itself is MIT) |
 | `view` | object, optional | The camera of `render.py` and of the 3D viewer: `{"direction": [x, y, z], "zoom": 1.1}`, the direction from the object to the camera. Without `zoom` the model is framed to fill the image. Without `view` the direction is (-0.6, -1, 0.6) |
 | `motions` | list, optional | Moving parts to sweep on every check, each with what its positions must give. See below |
+| `viewer` | object, optional | The mesh of the 3D viewer: `{"tolerance": 0.05, "angular_tolerance": 0.8}`, one or both. `tolerance` is the largest distance in mm from the true surface (default 0.05), `angular_tolerance` the angular deflection on curves in radians (default 0.2). The mesh meets both, and on a small round hole the angle asks for far more segments than the distance: give a larger `angular_tolerance` (0.8 gives a Ø2.5 hole 16 segments instead of about 60, still within 0.05 mm) when hundreds of holes (a speaker grille) make the viewer heavy. Leave it out otherwise |
 
 ### motions
 
@@ -143,5 +144,5 @@ python tools/models.py check 001_pen_cup
 ```
 
 checks the files above against each other (id, required fields, part names, quantities and bought parts, size,
-licence, `view`, `motions`, the three sections of `rationale.md`) and runs `verify.py` on the design, with its motions. CI runs it on every pull request;
+licence, `view`, `motions`, `viewer`, the three sections of `rationale.md`) and runs `verify.py` on the design, with its motions. CI runs it on every pull request;
 a model that does not pass is not merged.
