@@ -46,7 +46,7 @@ FIELDS = {   # field: (type, check on the value or None)
     "license": (str, lambda v: v == "CC-BY-4.0"),
 }
 PART_FIELDS = {"name": str, "qty": int, "orientation": str, "material": str}
-OPTIONAL_FIELDS = ("view", "motions")    # checked in check_view and check_motions
+OPTIONAL_FIELDS = ("view", "motions", "viewer")    # checked in check_view, check_motions and check_viewer
 NUMBER = (int, float)
 
 
@@ -62,6 +62,15 @@ def check_view(view):
     if zoom is not None and not (isinstance(zoom, NUMBER) and not isinstance(zoom, bool) and zoom > 0):
         return ["model.json: view.zoom must be a positive number"]
     return []
+
+
+def check_viewer(viewer):
+    """The mesh tolerances of the 3D viewer (viewer.mesh_tolerances): one or both, each a positive number."""
+    keys = {"tolerance", "angular_tolerance"}
+    if not isinstance(viewer, dict) or not viewer or set(viewer) - keys:
+        return ['model.json: \'viewer\' must be {"tolerance": mm, "angular_tolerance": rad} with one or both']
+    return [f"model.json: viewer.{k} must be a positive number" for k, v in sorted(viewer.items())
+            if not (isinstance(v, NUMBER) and not isinstance(v, bool) and v > 0)]
 
 
 def check_motions(motions):
@@ -130,6 +139,8 @@ def check_metadata(model_dir, meta):
         problems += check_view(meta["view"])
     if "motions" in meta:
         problems += check_motions(meta["motions"])
+    if "viewer" in meta:
+        problems += check_viewer(meta["viewer"])
     if meta.get("id") != model_dir.name:
         problems.append(f"model.json: id {meta.get('id')!r} does not match the directory name {model_dir.name!r}")
     for s in meta.get("based_on", []) if isinstance(meta.get("based_on"), list) else []:

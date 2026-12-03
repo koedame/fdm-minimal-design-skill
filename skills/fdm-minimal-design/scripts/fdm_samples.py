@@ -904,8 +904,9 @@ def load_module(path):
     """Run a design file (it registers its designs in SAMPLES) and return the model.json next to it.
 
     model.json is optional ({} without it). The scripts read from it what a design file does not say:
-    the print orientation of each part (parts[].orientation), the camera of render.py (view) and the
-    motions verify.py sweeps (motions); the format is in models/README.md of the repository."""
+    the print orientation of each part (parts[].orientation), the camera of render.py (view), the
+    motions verify.py sweeps (motions) and the mesh of viewer.py (viewer); the format is in models/README.md
+    of the repository."""
     import importlib.util
     import json
     spec = importlib.util.spec_from_file_location("user_designs", path)

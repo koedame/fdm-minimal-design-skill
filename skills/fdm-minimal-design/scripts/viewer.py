@@ -11,7 +11,11 @@ orientation, with part visibility and transparency, an exploded view, the overal
 so the file reads nothing else: it can be sent as it is and opened with a double click.
 
 With --module, a model.json next to the file gives the print orientation of each part
-(parts[].orientation) and the camera (view); without it the orientation is worked out from the shapes.
+(parts[].orientation), the camera (view) and the mesh (viewer: tolerance, angular_tolerance);
+without it the orientation is worked out from the shapes.
+The mesh meets both tolerances. On a small round hole the angular one asks for many more segments than the
+distance does, so a design with hundreds of them (a speaker grille) gets a much smaller file from a larger
+angular_tolerance, and the mesh still stays within the distance tolerance.
 Bought parts (Part(ref=True)) are shown in the assembly only, not in the print layout.
 
 The page is viewer/page.html around viewer/fdm-viewer.js (the 3D view on its own,
@@ -40,7 +44,7 @@ from render import VIEWS, DEFAULT_VIEW, meta_view    # noqa: E402
 
 VIEWER_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "viewer")
 TOLERANCE = 0.05        # mm, mesh deviation from the true surface
-ANGULAR_TOLERANCE = 0.2  # rad
+ANGULAR_TOLERANCE = 0.2  # rad, angular deflection of the mesh on curves
 LAYOUT_GAP = 12.0       # mm between parts in the print layout (grid 4)
 
 # The face of the assembled part (front is -Y, Z up in use) that lies on the bed.
@@ -200,12 +204,21 @@ def layout(slots):
     return [(at[i][0] - (x0 + x1) / 2, at[i][1] - (y0 + y1) / 2) for i in range(len(slots))]
 
 
-def model(name, meta=None, tolerance=TOLERANCE, angular=ANGULAR_TOLERANCE):
+def mesh_tolerances(meta=None, tolerance=None, angular=None):
+    """(tolerance, angular): the values given, else the "viewer" of the model.json, else the defaults."""
+    written = (meta or {}).get("viewer") or {}
+    return (tolerance if tolerance is not None else written.get("tolerance", TOLERANCE),
+            angular if angular is not None else written.get("angular_tolerance", ANGULAR_TOLERANCE))
+
+
+def model(name, meta=None, tolerance=None, angular=None):
     """The data and the GLB for one design: (data dict, glb bytes).
 
-    meta: the model.json of the design, if it has one; its part orientations and view are used.
+    meta: the model.json of the design, if it has one; its part orientations, view and mesh tolerances are used.
+    tolerance, angular: override the mesh tolerances of meta.
     """
     meta = meta or {}
+    tolerance, angular = mesh_tolerances(meta, tolerance, angular)
     written = {p.get("name"): p.get("orientation") for p in meta.get("parts", [])}
     parts = fs.SAMPLES[name]()
     # print-oriented shapes sit on z=0 from their own box, inlays (anchor) share their parent's shift,
@@ -248,7 +261,7 @@ def model(name, meta=None, tolerance=TOLERANCE, angular=ANGULAR_TOLERANCE):
         info.append(row)
     view, zoom = meta_view(meta) or VIEWS.get(name, DEFAULT_VIEW)
     data = {"name": name, "size": [round(h - l, 1) for l, h in zip(lo, hi)], "tolerance": tolerance,
-            "view": list(view), "zoom": zoom, "parts": info}
+            "angular_tolerance": angular, "view": list(view), "zoom": zoom, "parts": info}
     return data, glb([("assembled", assembled), ("print", printed)], materials)
 
 
@@ -279,7 +292,7 @@ def page(data, glb_bytes):
     return re.sub("|".join(map(re.escape, fill)), lambda m: fill[m.group(0)], html)
 
 
-def write(name, out_dir, meta=None, tolerance=TOLERANCE, angular=ANGULAR_TOLERANCE):
+def write(name, out_dir, meta=None, tolerance=None, angular=None):
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, f"{name}.html")
     with open(path, "w", encoding="utf-8") as f:
@@ -294,15 +307,18 @@ def main():
     ap.add_argument("--module", help="python file that registers extra designs in fdm_samples.SAMPLES "
                     "(the orientations and view of a model.json next to it are used)")
     ap.add_argument("--out", default="viewers", help="output directory, one <name>.html per design")
-    ap.add_argument("--tolerance", type=float, default=TOLERANCE,
-                    help=f"mesh deviation in mm (default {TOLERANCE}); larger gives a smaller file")
+    ap.add_argument("--tolerance", type=float,
+                    help=f"mesh deviation in mm (default: viewer.tolerance of model.json, else {TOLERANCE})")
+    ap.add_argument("--angular-tolerance", type=float,
+                    help="angular deflection in rad (default: viewer.angular_tolerance of model.json, "
+                    f"else {ANGULAR_TOLERANCE}); larger gives a smaller file for many small round holes")
     a = ap.parse_args()
     meta = fs.load_module(a.module) if a.module else {}
     names = list(fs.SAMPLES) if a.all else a.names
     if not names:
         ap.error("give design names or --all")
     for n in names:
-        p = write(n, a.out, meta if n == meta.get("id") else None, a.tolerance)
+        p = write(n, a.out, meta if n == meta.get("id") else None, a.tolerance, a.angular_tolerance)
         print(f"wrote {p} ({os.path.getsize(p) / 1e6:.1f} MB)")
 
 

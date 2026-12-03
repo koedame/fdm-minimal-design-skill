@@ -58,7 +58,7 @@ Figures are in `assets/figures/` (SVG and PNG). Sample previews are in `assets/s
    python scripts/render.py  <name> --module scripts/template_new_object.py --out previews [--view x y z [zoom]]
    python scripts/viewer.py  <name> --module scripts/template_new_object.py --out viewers
    ```
-   A `model.json` next to the design file can record what the code does not say, and the scripts read it with `--module`: the print orientation of each part in words (`parts[].orientation`, shown by the viewer), the camera of the preview (`view`) and the motions to sweep with what each position must give (`motions`: free, a stop that catches, a snap pushed over; `04_review.md` Step 4).
+   A `model.json` next to the design file can record what the code does not say, and the scripts read it with `--module`: the print orientation of each part in words (`parts[].orientation`, shown by the viewer), the camera of the preview (`view`), the mesh of the viewer (`viewer`, coarser for a grille of many small holes) and the motions to sweep with what each position must give (`motions`: free, a stop that catches, a snap pushed over; `04_review.md` Step 4).
 5. Review with every step of `04_review.md`, and fix defects and violations before handing over.
 
 ### C. Review an existing design
