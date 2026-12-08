@@ -48,11 +48,13 @@ jobs:
       - name: Install the pinned environment
         run: pip install -r requirements-dev.txt
 
+      # Both test steps print one line per test with its result (pytest -v, TAP), so the outcome of each test
+      # can be read back from the log of the run, not only the pass or fail of the step.
       - name: Unit tests
-        run: python -m pytest -q
+        run: python -m pytest -v
 
       - name: Viewer input tests (wheel and trackpad events per browser)
-        run: node --test tests/js/*.test.mjs
+        run: node --test --test-reporter=tap tests/js/*.test.mjs
 
       - name: Verify the 12 samples (validity, interference, watertight, bed, ground contact)
         run: python skills/fdm-minimal-design/scripts/verify.py --all
