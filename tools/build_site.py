@@ -11,6 +11,9 @@ new model needs no change here. The output is plain files for any static host:
   index.html                 the home page; the list links to the page of each model
   og-image.png               the image of a shared link of the home page (og:image, 1200 x 630): a frame of a model
                              page in a browser, with the name and one line. A copy of site/og-image.png
+  favicon.svg, icon-192.png, apple-touch-icon.png, favicon.ico
+                             the icon of the site, copies of site/: the SVG for browsers, PNG and ICO for search
+                             engines (Google does not read SVG) and for readers that ask for /favicon.ico (16, 32, 48)
   index.md                   the home page in Markdown, for agents (<link rel="alternate" type="text/markdown">)
   llms.txt                   what the site is and the Markdown version of every model page, for agents
   models/<id>/index.html     the page of one model (/models/<id>/): its name, parts and downloads are in the HTML,
@@ -63,6 +66,10 @@ SITE_URL = "https://fdm-minimal-design.koeda.me"   # the custom domain of wrangl
 SITE_NAME = "fdm-minimal-design"
 HOME_IMAGE = ("/og-image.png", (1200, 630),   # site/og-image.png; the size shared links ask for (1.91:1)
               "The name fdm-minimal-design and one line about it, beside the 3D view of the radio sample on its page")
+ICONS = (("/favicon.svg", 'rel="icon" type="image/svg+xml"'),     # site/; every page links them in this order
+         ("/icon-192.png", 'rel="icon" type="image/png" sizes="192x192"'),
+         ("/apple-touch-icon.png", 'rel="apple-touch-icon"'),
+         ("/favicon.ico", None))   # not linked: asked for by readers that do not read the links
 THUMB_SIZE = (480, 384)        # 2x the widest list cell on a desktop, same 5:4 as preview.png
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 MARK = "<!-- Written by tools/build_site.py"   # in every page it writes; --out is emptied only when index.html has it
@@ -218,13 +225,19 @@ def section(group, entries, heading, lead, empty):
             f'<p class="lead2">{lead}</p>\n<ul class="grid">\n{cards}\n</ul>\n</section>')
 
 
+def icon_links():
+    """The <link> tags of the icon of the site."""
+    return "\n".join(f'<link {attrs} href="{src}">' for src, attrs in ICONS if attrs)
+
+
 def head(title, description, path, ld, image=None):
-    """<title>, description, canonical address, the Markdown version, the tags of a shared link (Open Graph, X) and
-    the structured data (ld, JSON-LD) of one page."""
+    """<title>, description, canonical address, the Markdown version, the icon, the tags of a shared link (Open
+    Graph, X) and the structured data (ld, JSON-LD) of one page."""
     url = SITE_URL + path
     tags = [f"<title>{escape(title)}</title>",
             f'<meta name="description" content="{escape(description)}">',
             f'<link rel="canonical" href="{escape(url)}">',
+            icon_links(),
             f'<link rel="alternate" type="text/markdown" href="{escape(markdown_path(path))}">',
             f'<meta property="og:site_name" content="{SITE_NAME}">',
             f'<meta property="og:type" content="website">',
@@ -539,9 +552,10 @@ def build(out, models_dir=models.MODELS_DIR, ids=None, workers=None):
     for name in ("three.min.js", "fdm-viewer.js", "part-menu.js", "dimensions.js", "three-LICENSE.txt"):
         shutil.copyfile(os.path.join(viewer.VIEWER_DIR, name), out / "viewer" / name)
     shutil.copyfile(SITE_DIR / "site.js", out / "site.js")
-    shutil.copyfile(SITE_DIR / HOME_IMAGE[0].lstrip("/"), out / HOME_IMAGE[0].lstrip("/"))
+    for src in [HOME_IMAGE[0]] + [src for src, _ in ICONS]:
+        shutil.copyfile(SITE_DIR / src.lstrip("/"), out / src.lstrip("/"))
     sample_titles = {e["id"]: e["title"] for e in sample_entries()}
-    pages = {"index.html": page(entries), "404.html": fill("404.html", {})}
+    pages = {"index.html": page(entries), "404.html": fill("404.html", {"<!--ICONS-->": icon_links()})}
     for i, e in enumerate(entries):
         pages[f"models/{e['id']}/index.html"] = model_page(entries, i, sample_titles)
     texts = {"index.md": home_markdown(entries), "llms.txt": llms_txt(entries)}

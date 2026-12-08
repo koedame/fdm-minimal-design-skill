@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The icon of the site: an object printed in three layers, the top one in the accent colour (site/style.css).
+       Drawn on a 32 grid with every edge on an even unit, so it stays sharp at 16 px. -->
+  <rect width="32" height="32" rx="7" fill="#3a3a38"/>
+  <rect x="10" y="8" width="12" height="4" rx="2" fill="#f09e26"/>
+  <rect x="8" y="14" width="16" height="4" rx="2" fill="#f6f6f4"/>
+  <rect x="6" y="20" width="20" height="4" rx="2" fill="#f6f6f4"/>
+</svg>
