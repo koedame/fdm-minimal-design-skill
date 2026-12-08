@@ -114,6 +114,27 @@ def test_when_the_home_page_is_shared_its_card_has_a_1200_by_630_png_on_the_site
         assert im.format == "PNG" and im.size == (1200, 630)
 
 
+def test_when_a_page_is_opened_or_found_by_a_search_engine_it_links_an_svg_icon_and_png_icons_of_its_sizes(built):
+    out, _, html = built
+    pages = {"home": html, "model": model_html(out, "03_tray"), "404": (out / "404.html").read_text(encoding="utf-8")}
+    for name, page_html in pages.items():
+        links = [(a["rel"], a["href"], a.get("type"), a.get("sizes")) for t, a in tags(page_html)
+                 if t == "link" and "icon" in a["rel"]]
+        assert links == [("icon", "/favicon.svg", "image/svg+xml", None),
+                         ("icon", "/icon-192.png", "image/png", "192x192"),
+                         ("apple-touch-icon", "/apple-touch-icon.png", None, None)], name
+    assert (out / "favicon.svg").read_text(encoding="utf-8").startswith("<svg")
+    for name, size in (("icon-192.png", 192), ("apple-touch-icon.png", 180)):
+        with Image.open(out / name) as im:
+            assert im.format == "PNG" and im.size == (size, size), name
+
+
+def test_when_a_reader_asks_for_favicon_ico_it_gets_an_ico_of_16_32_and_48(built):
+    out, _, _ = built
+    with Image.open(out / "favicon.ico") as im:
+        assert im.format == "ICO" and set(im.info["sizes"]) >= {(16, 16), (32, 32), (48, 48)}
+
+
 def test_when_the_site_is_built_the_sitemap_lists_the_home_page_and_every_model_page_and_robots_points_to_it(built):
     out, entries, _ = built
     locs = re.findall(r"<loc>(.*?)</loc>", (out / "sitemap.xml").read_text(encoding="utf-8"))
@@ -217,8 +238,9 @@ def loads(html):
 
 def test_when_a_page_is_opened_it_reads_only_its_images_and_script_from_this_site(built):
     out, _, html = built
-    assert loads(html) == [("img", "/models/001_pen_cup/thumb.webp"), ("img", "/models/03_tray/thumb.webp")]
-    assert loads(model_html(out, "03_tray")) == [("img", "/models/03_tray/preview.png"), ("script", "/site.js")]
+    icons = [("link", "/apple-touch-icon.png"), ("link", "/favicon.svg"), ("link", "/icon-192.png")]
+    assert loads(html) == [("img", "/models/001_pen_cup/thumb.webp"), ("img", "/models/03_tray/thumb.webp"), *icons]
+    assert loads(model_html(out, "03_tray")) == [("img", "/models/03_tray/preview.png"), *icons, ("script", "/site.js")]
     for name, page in all_pages(out).items():
         for _, path in loads(page):
             assert (out / path.lstrip("/")).is_file(), (name, path)
