@@ -6,7 +6,7 @@
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
-    "wrangler": "4.166.0"
+    "wrangler": "4.170.0"
   },
   "//": "overrides.ws: miniflare (under wrangler) pins ws 8.21.0, which has GHSA-37g9-w4hg-h9qr (memory exhaustion via automatic pong replies), fixed in ws 8.23.0. Remove the override once the miniflare that wrangler uses depends on ws 8.23.0 or later.",
   "overrides": {
