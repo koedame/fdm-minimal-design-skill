@@ -9,7 +9,8 @@ Preview images of assembled designs (references/04_review.md, Step 5). Uses VTK 
 The camera looks at the design from the direction given (x, y, z from the object), from VIEWS for the
 samples, or from "view" in a model.json next to the --module file ({"direction": [x, y, z], "zoom": z}).
 Without a zoom the design is framed so that it fills 90 % of the image in its tighter direction,
-whatever its proportions.
+whatever its proportions. A zoom that would cut the design off at the edge of the image is not used: the design is
+framed instead, and render.py says so.
 
 The images are for checking proportions, alignment lines, the single accent and seam lines.
 They are not proof of quality; judge gaps and edges on a real print.
@@ -24,7 +25,7 @@ import cadquery as cq                      # noqa: E402
 import fdm_samples as fs                  # noqa: E402
 
 VIEWS = {  # camera direction from the object, zoom
-    "01_clock": ((-0.45, -1.0, 0.3), 1.1), "02_remote": ((-0.6, -0.9, 1.1), 1.3),
+    "01_clock": ((-0.45, -1.0, 0.3), 1.1), "02_remote": ((-0.6, -0.9, 1.1), None),
     "03_tray": ((-0.6, -1.0, 0.9), 1.25), "04_cylinder_speaker": ((-0.7, -1.0, 0.45), 0.95),
     "05_stand": ((-1.0, -0.85, 0.5), 1.1), "06_radio": ((-0.45, -1.0, 0.45), 1.15),
     "07_hinged_case": ((-0.6, -1.0, 0.8), 1.2), "08_power_bank": ((-0.9, -1.0, 0.9), 1.25),
@@ -33,6 +34,7 @@ VIEWS = {  # camera direction from the object, zoom
 }
 DEFAULT_VIEW = ((-0.6, -1.0, 0.6), None)   # None: frame the design (fit)
 FILL = 0.9
+EDGE = 1.0
 
 
 def meta_view(meta):
@@ -41,16 +43,22 @@ def meta_view(meta):
     return (tuple(v["direction"]), v.get("zoom")) if v else None
 
 
-def fit(ren, points, aspect, fill=FILL):
-    """Zoom the camera so the points fill `fill` of the image in its tighter direction."""
+def reach(ren, points, aspect):
+    """How far the points reach toward the edges of the image in its tighter direction: 1 is the edge."""
     import numpy as np
+    m = ren.GetActiveCamera().GetCompositeProjectionTransformMatrix(aspect, -1, 1)
+    mat = np.array([[m.GetElement(i, j) for j in range(4)] for i in range(4)])
+    q = points @ mat[:, :3].T + mat[:, 3]
+    return np.abs(q[:, :2] / q[:, 3:4]).max()
+
+
+def fit(ren, points, aspect, fill=FILL):
+    """Zoom the camera so the points fill `fill` of the image in its tighter direction.
+
+    The zoom of a perspective camera is not exactly linear, so it is settled in three steps."""
     cam = ren.GetActiveCamera()
-    for _ in range(3):                         # perspective: the zoom is not exactly linear, settle it
-        m = cam.GetCompositeProjectionTransformMatrix(aspect, -1, 1)
-        mat = np.array([[m.GetElement(i, j) for j in range(4)] for i in range(4)])
-        q = points @ mat[:, :3].T + mat[:, 3]
-        reach = np.abs(q[:, :2] / q[:, 3:4]).max()
-        cam.Zoom(fill / reach)
+    for _ in range(3):
+        cam.Zoom(fill / reach(ren, points, aspect))
 
 
 def render(name, out_png, view=None, size=(1000, 800)):
@@ -91,10 +99,14 @@ def render(name, out_png, view=None, size=(1000, 800)):
         cam.SetViewUp(0, 0, 1)
         cam.SetViewAngle(25)
         ren.ResetCamera()
+        points = np.concatenate(points).astype(float)
         if zoom:
             cam.Zoom(zoom)
-        else:
-            fit(ren, np.concatenate(points).astype(float), size[0] / size[1])
+            if reach(ren, points, size[0] / size[1]) > EDGE:
+                print(f"zoom {zoom:g} cuts {name} off at the edge of the image: framed to fit instead")
+                zoom = None
+        if not zoom:
+            fit(ren, points, size[0] / size[1])
         for pos, inten in (((-300, -500, 600), 0.9), ((400, -200, 200), 0.35)):
             l = vtk.vtkLight()
             l.SetPosition(*pos)
