@@ -221,14 +221,13 @@ def model(name, meta=None, tolerance=None, angular=None):
     tolerance, angular = mesh_tolerances(meta, tolerance, angular)
     written = {p.get("name"): p.get("orientation") for p in meta.get("parts", [])}
     parts = fs.SAMPLES[name]()
-    # print-oriented shapes sit on z=0 from their own box, inlays (anchor) share their parent's shift,
+    # print-oriented shapes sit on z=0 by fdm_samples.bed_shift, inlays (anchor) share their parent's shift,
     # as in fdm_samples.export; bought parts are not on the bed
     printed_parts = {n: p for n, p in parts.items() if not p.ref}
     shifts, prn = {}, {}
     for pname, p in printed_parts.items():
         s = shape_of(p.prn)
-        (x0, y0, z0), _ = bbox(s)
-        shifts[pname] = shifts[p.anchor] if p.anchor else (-x0, -y0, -z0)
+        shifts[pname] = shifts[p.anchor] if p.anchor else fs.bed_shift(s)
         prn[pname] = s.translate(cq.Vector(*shifts[pname]))
     roots = [n for n, p in printed_parts.items() if not p.anchor]
     group_of = {n: (p.anchor if p.anchor else n) for n, p in printed_parts.items()}
