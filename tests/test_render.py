@@ -32,6 +32,20 @@ def test_when_no_zoom_is_given_the_design_fills_the_image_without_touching_its_e
     assert max((x1 - x0) / iw, (y1 - y0) / ih) > 0.8             # and it is not lost in the frame
 
 
+@pytest.mark.parametrize("zoom, fills", [(3.0, True), (0.5, False)])
+def test_when_a_zoom_is_given_the_design_stays_inside_the_image_and_a_zoom_that_fits_is_kept(tmp_path, capsys, zoom, fills):
+    long = fdm_samples.box(0, 200, 0, 40, 0, 20)
+    fdm_samples.SAMPLES["_test_zoom"] = lambda: {"block": fdm_samples.Part(long, long, fdm_samples.OFF)}
+    try:
+        png = render.render("_test_zoom", str(tmp_path / "z.png"), view=((-0.6, -1.0, 0.6), zoom), size=(500, 400))
+    finally:
+        del fdm_samples.SAMPLES["_test_zoom"]
+    (x0, y0, x1, y1), (iw, ih) = drawn_box(png)
+    assert x0 > 0 and y0 > 0 and x1 < iw and y1 < ih
+    assert (max((x1 - x0) / iw, (y1 - y0) / ih) > 0.8) is fills
+    assert ("cuts _test_zoom off" in capsys.readouterr().out) is fills
+
+
 def test_when_view_starts_with_a_negative_number_the_cli_takes_it_as_the_direction(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["render.py", "001_pen_cup", "--module", str(FIXTURE / "design.py"),
                                       "--out", str(tmp_path), "--view", "-0.6", "-1", "0.4"])
