@@ -69,7 +69,7 @@ What it checks:
 - **Contact width**: in the assembled state, the width and area of the section near z=0
 - **STEP colours**: the coloured assembly STEP, read back as a CAD program reads it, gives every part its colour
 - **Interference of moving parts** (optional): a hinge (the moving part, the fixed part, two points on the rotation axis in the assembly frame and the angles) or a slide (the moving part, the fixed part, a direction and the distances in mm), to see the interference at each position. `--hinge` and `--slide` expect none anywhere. Example for the hinged case: `--hinge "lid:base:0,32,24:1,32,24:-30,-60,-90,-110"`
-- **Motions recorded in `model.json`** (next to the `--module` file): they are checked every time, and each position says what it must give, so the stops and snaps are proven too, not only the free range:
+- **Motions recorded in `model.json`** (next to the `--module` file), and for the samples in `SAMPLE_MOTIONS` of `scripts/fdm_samples.py` (same format): they are checked every time, and each position says what it must give, so the stops and snaps are proven too, not only the free range:
   ```json
   "motions": [
     {"part": "leg", "against": "base", "hinge": [[0, 24, 12], [1, 24, 12]], "free": [0, 10, 20, 30, 40, 50], "stop": [-1]},

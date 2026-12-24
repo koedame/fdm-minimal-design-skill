@@ -194,6 +194,7 @@ Preview images are in `assets/samples/<name>/`, with the STEP files next to them
 - **Mechanism:**
   - The slide switch runs in a vertical slot. As an elongated vertical hole, its top bridge is only as long as the slot width. The middle of the travel aligns with the middle of the base height.
   - Two parts: an inner carrier and an outer knob. The carrier goes in from inside, and the knob is press-fitted onto it.
+  - The neck is round (Ø2.5 in a 3 wide slot with round ends), so the slot ends stop it 0.3 mm past each end of the 8 mm travel. The knob is 20 long: it covers the 11 long slot at both ends of the travel.
 - **Accent:** the slide knob (the one point with a functional meaning).
 
 ## 11 split_riser — larger than the bed

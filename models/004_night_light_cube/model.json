@@ -12,6 +12,12 @@
     {"name": "slider_carrier", "qty": 1, "orientation": "Flat", "material": "PLA, matte"}
   ],
   "mechanisms": ["Location", "Slide switch", "Light, windows", "Connectors"],
+  "motions": [
+    {"part": "slider_knob", "against": "deck", "slide": [1, 0, 0], "free": [-0.2, 0, 4, 8, 8.2], "stop": [-0.5, 8.5]},
+    {"part": "slider_knob", "against": "deck", "slide": [0, 1, 0], "free": [0.2], "stop": [-0.5]},
+    {"part": "slider_carrier", "against": "deck", "slide": [1, 0, 0], "free": [0, 4, 8]},
+    {"part": "slider_carrier", "against": "base", "slide": [1, 0, 0], "free": [0, 4, 8]}
+  ],
   "tags": ["light", "LED", "bedroom"],
   "printed": false,
   "license": "CC-BY-4.0"

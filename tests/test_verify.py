@@ -3,6 +3,7 @@ import sys
 import cadquery as cq
 import pytest
 
+import models
 from conftest import ROOT
 
 sys.path.insert(0, str(ROOT / "skills" / "fdm-minimal-design" / "scripts"))
@@ -14,7 +15,7 @@ BASE = fs.box(-20, 20, -20, 20, 0, 10)
 
 def slider_parts():
     """A block on a base plate, with a wall at x 20..24 that stops it after 10 mm of travel to +X."""
-    base = BASE.union(fs.box(20, 24, -20, 20, 10, 20))
+    base = fs.box(-20, 24, -20, 20, 0, 10).union(fs.box(20, 24, -20, 20, 10, 20))
     block = fs.box(-10, 10, -10, 10, 10, 20)
     return {"base": fs.Part(base, base, fs.OFF), "block": fs.Part(block, block, fs.OFF)}
 
@@ -48,6 +49,38 @@ def test_when_a_hinge_turns_a_flap_into_the_base_the_overlap_is_found():
     motion = {"part": "flap", "against": "base", "hinge": [[0, 12, 10], [1, 12, 10]], "free": [-90], "stop": [90]}
     assert results(parts, motion) == {-90: ("free", True), 90: ("stop", True)}
 
+
+
+def exit_code_of_verify(monkeypatch, *argv):
+    monkeypatch.setattr(sys, "argv", ["verify.py", *argv])
+    with pytest.raises(SystemExit) as ended:
+        verify.main()
+    return ended.value.code
+
+
+def test_when_a_sample_has_recorded_motions_verify_sweeps_them_by_name_and_fails_on_a_stop_that_does_not_catch(
+        monkeypatch, capsys):
+    monkeypatch.setitem(fs.SAMPLES, "_test_slider", slider_parts)
+    monkeypatch.setitem(fs.SAMPLE_MOTIONS, "_test_slider",
+                        [{"part": "block", "against": "base", "slide": [1, 0, 0], "stop": [5]}])
+    assert exit_code_of_verify(monkeypatch, "_test_slider") == 1
+    assert "block against base +5 mm: overlap 0.000 mm3, expected stop  <-- CHECK" in capsys.readouterr().out
+
+
+def test_when_the_recorded_motions_of_a_sample_hold_verify_exits_with_0(monkeypatch, capsys):
+    monkeypatch.setitem(fs.SAMPLES, "_test_slider", slider_parts)
+    monkeypatch.setitem(fs.SAMPLE_MOTIONS, "_test_slider",
+                        [{"part": "block", "against": "base", "slide": [1, 0, 0], "free": [0, 9.9], "stop": [10.5]}])
+    assert exit_code_of_verify(monkeypatch, "_test_slider") == 0
+    assert "block against base +10.5 mm: overlap" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", sorted(fs.SAMPLE_MOTIONS))
+def test_when_a_sample_records_motions_they_have_the_model_json_shape_and_name_parts_the_sample_builds(name):
+    assert name in fs.SAMPLES
+    assert models.check_motions(fs.SAMPLE_MOTIONS[name]) == []
+    named = {p for m in fs.SAMPLE_MOTIONS[name] for p in (m["part"], m["against"])}
+    assert named <= set(fs.SAMPLES[name]())
 
 class _Box:
     def __init__(self, x0, x1):

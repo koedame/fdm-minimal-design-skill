@@ -56,13 +56,8 @@ jobs:
       - name: Viewer input tests (wheel and trackpad events per browser)
         run: node --test --test-reporter=tap tests/js/*.test.mjs
 
-      - name: Verify the 12 samples (validity, interference, watertight, bed, ground contact)
+      - name: Verify the 12 samples (validity, interference, watertight, bed, ground contact, motions)
         run: python skills/fdm-minimal-design/scripts/verify.py --all
-
-      - name: Verify the hinge of 07_hinged_case over its opening range
-        run: >-
-          python skills/fdm-minimal-design/scripts/verify.py 07_hinged_case
-          --hinge "lid:base:0,32,24:1,32,24:0,-30,-60,-90,-110"
 
       - name: Verify the template for new objects
         run: >-

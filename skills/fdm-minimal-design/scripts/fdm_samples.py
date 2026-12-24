@@ -521,6 +521,11 @@ def stadium_x(x0, length, yc, zc, w, h):
     return plane_yz(x0).center(yc, zc).slot2D(w, h, 0).extrude(length)
 
 
+def round_neck_x(x0, x1, zc, r):
+    """Round pin along X from x0 to x1, on y = 0 at height zc (the neck of a slide switch in a vertical slot)."""
+    return plane_yz(x0).center(0, zc).circle(r).extrude(x1 - x0)
+
+
 def teardrop_x(x0, length, yc, zc, r, apex=(0, 1)):
     """Horizontal round hole along X with a 45-deg roof toward `apex` (local y,z direction)."""
     k = 0.70710678
@@ -782,18 +787,19 @@ def lantern():
     cap = cap.union(lip_c)
 
     # slide switch on the +X side: vertical slot (prints clean), travel 8
-    TRAVEL, NECK = 8.0, 2.4
-    SZ0 = HB / 2 - (1.5 + NECK / 2) - TRAVEL / 2   # mid-travel = base mid-height
-    slot_z0, slot_z1 = SZ0, SZ0 + TRAVEL + NECK + 3.0     # +3: rounded slot ends
+    TRAVEL, SLOT_W = 8.0, 3.0
+    NECK_D = SLOT_W - 2 * GAP
+    mid_travel = HB / 2
+    slot_z0, slot_z1 = mid_travel - TRAVEL / 2 - SLOT_W / 2, mid_travel + TRAVEL / 2 + SLOT_W / 2
     xo = S / 2
-    base = base.cut(box(xo - T - 1, xo + 1, -(NECK + 0.6) / 2, (NECK + 0.6) / 2, slot_z0, slot_z1)
-                    .edges("|X").fillet(1.4))
-    zs = slot_z0 + 1.5 + NECK / 2            # slider at the "off" end, clear of the end radius
+    base = base.cut(box(xo - T - 1, xo + 1, -SLOT_W / 2, SLOT_W / 2, slot_z0, slot_z1)
+                    .edges("|X").fillet(SLOT_W / 2 - 0.05))
+    zs = mid_travel - TRAVEL / 2
     carrier = box(xo - T - 1.6 - 1.6, xo - T - 0.2, -6, 6, zs - 7, zs + 7) \
-        .union(box(xo - T - 0.3, xo + 1.0, -NECK / 2, NECK / 2, zs - NECK / 2, zs + NECK / 2))
-    knob = box(xo + 0.3, xo + 2.7, -5, 5, zs - 9, zs + 9)
+        .union(round_neck_x(xo - T - 0.3, xo + 1.0, zs, NECK_D / 2))
+    knob = box(xo + 0.3, xo + 2.7, -5, 5, zs - 10, zs + 10)
     knob = knob.edges("|X").fillet(2.0).faces(">X").chamfer(CH)
-    knob = knob.cut(box(xo + 0.29, xo + 1.31, -NECK / 2 - 0.1, NECK / 2 + 0.1, zs - NECK / 2 - .1, zs + NECK / 2 + .1))
+    knob = knob.cut(round_neck_x(xo + 0.29, xo + 1.31, zs, NECK_D / 2 + 0.1))
     for k in range(-2, 3):                    # 3 grip grooves, pitch 4
         knob = knob.cut(box(xo + 2.2, xo + 3, -4, 4, zs + 4 * k - 0.4, zs + 4 * k + 0.4)) if k in (-1, 0, 1) else knob
 
@@ -897,6 +903,54 @@ SAMPLES = {
     "10_lantern": lantern,
     "11_split_riser": split_riser,
     "12_threaded_jar": jar,
+}
+
+SAMPLE_MOTIONS = {
+    "06_radio": [
+        {"part": "dial", "against": "front_plate", "hinge": [[-33.2, 0, 38.8], [-33.2, 1, 38.8]],
+         "free": [0, 45, 90, 180, 270]},
+        {"part": "dial", "against": "front_plate", "slide": [0, 1, 0], "free": [0.4], "stop": [0.6]},
+        {"part": "button_on", "against": "front_plate", "slide": [0, 1, 0], "free": [0, 1, 2], "stop": [-0.4]},
+        {"part": "button", "against": "front_plate", "slide": [0, 1, 0], "free": [0, 1, 2], "stop": [-0.4]},
+        {"part": "button", "against": "front_plate", "slide": [1, 0, 0], "free": [0.2], "stop": [0.4]},
+        {"part": "front_plate", "against": "body", "slide": [0, 0, 1], "free": [0, 10, 40, 100], "stop": [-0.4]},
+        {"part": "front_plate", "against": "top_cover", "slide": [0, 0, 1], "stop": [0.2]},
+        {"part": "top_cover", "against": "body", "slide": [0, 0, 1], "free": [0, 10], "stop": [-0.5]},
+        {"part": "top_cover", "against": "body", "slide": [1, 0, 0], "free": [0.2], "stop": [0.4]},
+    ],
+    "07_hinged_case": [
+        {"part": "lid", "against": "base", "hinge": [[0, 32, 24], [1, 32, 24]],
+         "free": [0, -30, -60, -90, -110], "stop": [1]},
+    ],
+    "08_power_bank": [
+        {"part": "door", "against": "body", "slide": [1, 0, 0], "free": [0, 0.2, 3, 60, 125], "stop": [-0.3],
+         "snap": {"at": [0.6, 1, 1.5, 2], "max_mm3": 5.0}},
+        {"part": "door", "against": "body", "slide": [0, 0, -1], "free": [0.2], "stop": [0.6]},
+        {"part": "door", "against": "body", "slide": [0, 1, 0], "free": [0.2], "stop": [0.4]},
+        {"part": "button", "against": "body", "slide": [0, 0, -1], "free": [0, 1, 2], "stop": [-0.6]},
+    ],
+    "09_wall_unit": [
+        {"part": "cover", "against": "bracket", "slide": [0, -1, 0], "free": [0, 0.2, 12, 20], "stop": [-0.5],
+         "snap": {"at": [1, 3, 6, 8], "max_mm3": 30.0}},
+        {"part": "cover", "against": "bracket", "slide": [1, 0, 0], "free": [0.1], "stop": [0.4]},
+        {"part": "cover", "against": "bracket", "slide": [0, 0, 1], "free": [0.2], "stop": [0.4]},
+        {"part": "button", "against": "cover", "slide": [0, 1, 0], "free": [0, 1, 2], "stop": [-0.6]},
+        {"part": "window_smoke", "against": "cover", "slide": [0, -1, 0], "free": [0], "stop": [0.2]},
+    ],
+    "10_lantern": [
+        {"part": "slider_carrier", "against": "base", "slide": [0, 0, 1], "free": [-0.2, 0, 4, 8, 8.2],
+         "stop": [-0.5, 8.5]},
+        {"part": "slider_knob", "against": "base", "slide": [0, 0, 1], "free": [0, 4, 8]},
+        {"part": "diffuser_translucent", "against": "base", "slide": [0, 0, 1], "free": [0, 10], "stop": [-0.2]},
+        {"part": "diffuser_translucent", "against": "base", "slide": [1, 0, 0], "free": [0.2], "stop": [0.4]},
+        {"part": "cap", "against": "diffuser_translucent", "slide": [0, 0, 1], "free": [0, 10], "stop": [-0.2]},
+        {"part": "cap", "against": "diffuser_translucent", "slide": [1, 0, 0], "free": [0.2], "stop": [0.4]},
+    ],
+    "12_threaded_jar": [
+        {"part": "lid", "against": "body", "slide": [0, 0, 1], "free": [0.2], "stop": [1.0]},
+        {"part": "lid", "against": "body", "slide": [0, 0, -1], "stop": [0.3]},
+        {"part": "lid", "against": "body", "slide": [1, 0, 0], "free": [0.2], "stop": [1.0]},
+    ],
 }
 
 
