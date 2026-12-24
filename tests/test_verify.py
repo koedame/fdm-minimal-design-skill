@@ -1,5 +1,6 @@
 import sys
 
+import cadquery as cq
 import pytest
 
 import models
@@ -138,6 +139,24 @@ def test_when_the_two_measures_agree_within_the_numerical_noise_the_intersect_is
     assert verify.overlap(lid, base) == (58.314, "")
 
 
+def test_when_the_intersect_finds_nothing_and_only_one_cut_loses_a_sliver_within_the_noise_there_is_no_overlap():
+    """Model 049 on an arm64 machine: body and lid in place, intersect 0, the lid cut by the body loses 0.019 mm3
+    (within 1e-5 of its 9291 mm3), the body cut by the lid loses nothing."""
+    body = _Vol(43148.739, inter=_Vol(0.0), rest=_Vol(43148.739 + 0.001))
+    lid = _Vol(9291.507, rest=_Vol(9291.507 - 0.019))
+    vol, note = verify.overlap(body, lid)
+    assert vol <= verify.CLASH
+    assert note == ""
+
+
+def test_when_the_intersect_misses_a_small_overlap_that_both_cuts_see_the_overlap_is_kept():
+    body = _Vol(43148.739, inter=_Vol(0.0), rest=_Vol(43148.739 - 0.05))
+    lid = _Vol(9291.507, rest=_Vol(9291.507 - 0.05))
+    vol, note = verify.overlap(body, lid)
+    assert vol == pytest.approx(0.05)
+    assert note == ""
+
+
 def test_when_the_bounding_boxes_are_apart_the_overlap_is_zero_without_a_boolean():
     base = _Vol(1000.0, box=(0, 10))
     lid = _Vol(800.0, box=(10.5, 20))                  # intersect and cut would return None and fail
@@ -196,3 +215,100 @@ def test_when_a_shape_is_put_on_a_vertical_slope_its_local_z_points_to_the_front
     plate = fs.box(-5, 5, 0, 20, 0, 1)                 # local: 20 up the face, 1 out of it
     bb = fs.on_slope(plate, 90, (0, -30, 10)).val().BoundingBox()
     assert (round(bb.ymin, 6), round(bb.ymax, 6), round(bb.zmin, 6), round(bb.zmax, 6)) == (-31, -30, 10, 30)
+
+
+def chamfered_u():
+    """A U lying on its end, both end chamfers meeting the chamfered top edges: the corners become spline faces whose
+    control points reach 0.04 mm below the end face, so OCCT's bounding box is 0.04 mm too low (as in 039)."""
+    body = fs.box(-12, 12, 0, 20, 0, 20)
+    slot = fs.box(-9, 9, -20, 40, 4, 30).edges("|Y and <Z").fillet(6)
+    u = body.cut(slot).faces(">Z").edges().chamfer(fs.CH)
+    u = u.faces("<Y").edges().chamfer(fs.CH_BED).faces(">Y").edges().chamfer(fs.CH)
+    return fs.rx(u, 90)
+
+
+def registered(name, parts):
+    fs.SAMPLES[name] = lambda: parts
+    return name
+
+
+def test_when_spline_faces_make_the_bounding_box_too_low_the_print_stl_still_lies_on_z_0(tmp_path, capsys):
+    import trimesh
+    u = chamfered_u()
+    assert u.val().BoundingBox().zmin < -0.03
+    name = registered("_test_u", {"u": fs.Part(u, u, fs.OFF)})
+    try:
+        fs.export(str(tmp_path), [name])
+        assert abs(trimesh.load(tmp_path / name / "print_u.stl").bounds[0][2]) < 1e-6
+        assert verify.check(name, 256) is True
+        assert "<--" not in capsys.readouterr().out
+    finally:
+        del fs.SAMPLES[name]
+
+
+def test_when_a_bump_holds_the_flat_bottom_off_the_bed_verify_reports_the_gap(capsys):
+    block = fs.box(0, 20, 0, 20, 0, 5).union(fs.box(9, 10, 9, 10, -0.1, 0))
+    name = registered("_test_bump", {"block": fs.Part(block, block, fs.OFF)})
+    try:
+        assert verify.check(name, 256) is False
+        out = capsys.readouterr().out
+        assert "bed_face=1mm2  <-- CHECK" in out
+        assert "the largest bottom face (399 mm2) is 0.100 mm above the lowest point" in out
+    finally:
+        del fs.SAMPLES[name]
+
+
+def test_when_a_part_lies_on_a_curved_face_verify_marks_the_small_bed_contact_without_failing(capsys):
+    roller = cq.Workplane("YZ").circle(5).extrude(20)
+    name = registered("_test_roller", {"roller": fs.Part(roller, roller, fs.OFF)})
+    try:
+        assert verify.check(name, 256) is True
+        out = capsys.readouterr().out
+        assert "bed_face=0mm2  <-- small bed contact" in out
+        assert "the part stands on a curved face" in out
+    finally:
+        del fs.SAMPLES[name]
+
+
+def test_when_a_flat_face_lies_on_the_bed_verify_prints_its_area_without_a_mark(capsys):
+    name = registered("_test_base", {"base": fs.Part(BASE, BASE, fs.OFF)})
+    try:
+        assert verify.check(name, 256) is True
+        out = capsys.readouterr().out
+        assert "bed_face=1600mm2\n" in out
+    finally:
+        del fs.SAMPLES[name]
+
+
+def copies_and_inlay():
+    pins = fs.copies([fs.cyl(2, 10, 5, x=-10), fs.cyl(2, 10, 5, x=10)])
+    dot = fs.cyl(1, 9.6, 0.4)
+    return {"base": fs.Part(BASE, BASE, fs.OFF), "pin": fs.Part(pins, fs.cyl(2, 0, 5), fs.DARK, qty=2),
+            "dot_inlay": fs.Part(dot, dot, fs.ACC, anchor="base")}
+
+
+def test_when_a_design_is_written_to_step_every_part_reads_back_in_its_colour_each_copy_too():
+    parts = copies_and_inlay()
+    found = verify.written_step_colours("_test_colours", parts)
+    assert len(found["pin"]) == 2
+    assert verify.step_colour_problems(parts, found) == []
+
+
+def test_when_a_step_file_has_no_colours_every_part_is_reported_without_one(tmp_path):
+    parts = copies_and_inlay()
+    asm = cq.Assembly(name="plain")
+    for n, p in parts.items():
+        asm.add(p.asm, name=n)
+    asm.export(str(tmp_path / "plain.step"))
+    problems = verify.step_colour_problems(parts, verify.step_colours(str(tmp_path / "plain.step")))
+    assert problems == ["base: no colour", "pin: no colour", "dot_inlay: no colour"]
+
+
+def test_when_a_colour_differs_or_a_part_is_missing_in_the_step_file_check_names_the_part_and_both_colours():
+    parts = copies_and_inlay()
+    found = verify.written_step_colours("_test_colours", parts)
+    found["pin"] = [fs.DARK, (0.25, 0.23, 0.22)]
+    del found["dot_inlay"]
+    assert verify.step_colour_problems(parts, found) == [
+        "pin: colour (0.230, 0.230, 0.220), (0.250, 0.230, 0.220) in the STEP file but (0.23, 0.23, 0.22) in the design",
+        "dot_inlay: not in the STEP file"]
