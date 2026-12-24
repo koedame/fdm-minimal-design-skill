@@ -1,6 +1,7 @@
 import sys
 
 import cadquery as cq
+import pytest
 
 from conftest import ROOT
 
@@ -103,6 +104,24 @@ def test_when_the_two_measures_agree_within_the_numerical_noise_the_intersect_is
     base = _Vol(43148.738, rest=_Vol(43148.738 - 58.286))
     lid = _Vol(9279.362, inter=_Vol(58.314))
     assert verify.overlap(lid, base) == (58.314, "")
+
+
+def test_when_the_intersect_finds_nothing_and_only_one_cut_loses_a_sliver_within_the_noise_there_is_no_overlap():
+    """Model 049 on an arm64 machine: body and lid in place, intersect 0, the lid cut by the body loses 0.019 mm3
+    (within 1e-5 of its 9291 mm3), the body cut by the lid loses nothing."""
+    body = _Vol(43148.739, inter=_Vol(0.0), rest=_Vol(43148.739 + 0.001))
+    lid = _Vol(9291.507, rest=_Vol(9291.507 - 0.019))
+    vol, note = verify.overlap(body, lid)
+    assert vol <= verify.CLASH
+    assert note == ""
+
+
+def test_when_the_intersect_misses_a_small_overlap_that_both_cuts_see_the_overlap_is_kept():
+    body = _Vol(43148.739, inter=_Vol(0.0), rest=_Vol(43148.739 - 0.05))
+    lid = _Vol(9291.507, rest=_Vol(9291.507 - 0.05))
+    vol, note = verify.overlap(body, lid)
+    assert vol == pytest.approx(0.05)
+    assert note == ""
 
 
 def test_when_the_bounding_boxes_are_apart_the_overlap_is_zero_without_a_boolean():

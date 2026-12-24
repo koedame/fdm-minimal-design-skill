@@ -185,7 +185,11 @@ def overlap(a, b):
     its base: intersect 13 mm3, cut 1030 mm3; another lid: intersect 0, cut 519 mm3), and can return a whole part for
     shapes that hardly overlap. So every pair whose bounding boxes touch is measured twice, as the intersect and as what
     a cut removes from b. When they disagree by more than the numerical noise, the larger is taken (a missed collision
-    is worse than a false one; a failed cut can only report too much, never too little) and the note says so."""
+    is worse than a false one; a failed cut can only report too much, never too little) and the note says so.
+
+    When they agree but only the cut sees more than CLASH, that amount is within the noise of b's volume (a lid in place
+    on its jar: intersect 0, cut 0.019 mm3 of a 9291 mm3 lid on one machine, 0 on another). Then a is cut by b as well:
+    a real overlap is taken off both, the noise of one boolean is not, so the smaller of the two cuts is taken."""
     ba, bb = a.BoundingBox(), b.BoundingBox()
     if (ba.xmax < bb.xmin or bb.xmax < ba.xmin or ba.ymax < bb.ymin or bb.ymax < ba.ymin
             or ba.zmax < bb.zmin or bb.zmax < ba.zmin):
@@ -193,7 +197,9 @@ def overlap(a, b):
     inter = a.intersect(b).Volume()
     cut = b.Volume() - b.cut(a).Volume()
     if abs(inter - cut) <= CLASH + NOISE * b.Volume():
-        return (inter if inter > CLASH else max(inter, cut)), ""
+        if inter > CLASH or cut <= CLASH:
+            return (inter if inter > CLASH else max(inter, cut)), ""
+        return max(inter, min(cut, a.Volume() - a.cut(b).Volume())), ""
     return max(inter, cut), (f"intersect {inter:.3f} mm3 but cut {cut:.3f} mm3: the two measures disagree,"
                              " the larger is taken (look at this contact)")
 
