@@ -918,6 +918,45 @@ def load_module(path):
         return json.load(f)
 
 
+STL_TOLERANCE, STL_ANGULAR_TOLERANCE = 0.02, 0.1
+
+
+def print_low_corner(shape):
+    """The lowest x, y and z of a print-oriented shape; z exactly, as the distance down to a plane under the shape.
+
+    OCCT's bounding box is no measure of the lowest point. It encloses the control points of each spline face, and
+    those can reach below the surface (the cove of 039_napkin_holder: 0.04 mm), even computed from the exact geometry;
+    once the shape is meshed it grows by the deflection. A print moved by it floats above the bed. Its x and y only
+    place the print on the bed, so they are taken from it."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    box = Bnd_Box()
+    BRepBndLib.AddOptimal_s(shape.wrapped, box, False, False)
+    x0, y0, z0, x1, y1, _ = box.Get()
+    under = z0 - 1.0
+    floor = cq.Face.makePlane(2 * (x1 - x0) + 10, 2 * (y1 - y0) + 10, basePnt=((x0 + x1) / 2, (y0 + y1) / 2, under),
+                              dir=(0, 0, 1))
+    gap = BRepExtrema_DistShapeShape(shape.wrapped, floor.wrapped)
+    gap.Perform()
+    return x0, y0, under + gap.Value()
+
+
+def bed_shift(shape, low_corner=None):
+    """The move that puts a print-oriented shape on the bed: its lowest point on z=0, its corner on x=0, y=0.
+
+    low_corner: print_low_corner(shape) when it is already known."""
+    return tuple(-c for c in (low_corner or print_low_corner(shape)))
+
+
+def assembly(name, parts):
+    """The STEP assembly of a design: every part (bought ones too) in place, named and coloured as in parts."""
+    asm = cq.Assembly(name=name)
+    for n, p in parts.items():
+        asm.add(p.asm, name=n, color=cq.Color(*p.color))
+    return asm
+
+
 def export(root, names=None):
     """Write print-oriented STLs, assembly STLs (for render.py), STEP and colours for each design."""
     import json
@@ -935,19 +974,16 @@ def export(root, names=None):
                 os.remove(os.path.join(out, f))
         parts = fn()
         shifts = {}
-        asm = cq.Assembly(name=sname)
         for name, p in parts.items():
             if not p.ref:                      # a bought part is in the assembly, not on the bed
-                bb = p.prn.val().BoundingBox()
-                shift = shifts[p.anchor] if p.anchor else (-bb.xmin, -bb.ymin, -bb.zmin)
+                shift = shifts[p.anchor] if p.anchor else bed_shift(p.prn.val())
                 shifts[name] = shift
                 suffix = f"_x{p.qty}" if p.qty > 1 else ""
                 cq.exporters.export(p.prn.translate(shift), os.path.join(out, f"print_{name}{suffix}.stl"),
-                                    tolerance=0.02, angularTolerance=0.1)
+                                    tolerance=STL_TOLERANCE, angularTolerance=STL_ANGULAR_TOLERANCE)
             cq.exporters.export(p.asm, os.path.join(out, f"_asm_{name}.stl"),
-                                tolerance=0.02, angularTolerance=0.1)
-            asm.add(p.asm, name=name, color=cq.Color(*p.color))
-        asm.export(os.path.join(out, f"{sname}_assembly.step"))
+                                tolerance=STL_TOLERANCE, angularTolerance=STL_ANGULAR_TOLERANCE)
+        assembly(sname, parts).export(os.path.join(out, f"{sname}_assembly.step"))
         report[sname] = {n: {"color": p.color} for n, p in parts.items()}
         print("exported", sname)
     with open(os.path.join(root, "_colors.json"), "w") as f:

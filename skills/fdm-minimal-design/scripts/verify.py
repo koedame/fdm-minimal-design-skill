@@ -10,11 +10,18 @@ Numeric checks for a design (references/04_review.md, Step 4).
 Checks
   * solid validity of every part
   * interference between parts in the assembled state (should be 0)
-  * print-oriented mesh is closed (watertight) and sits on z=0
+  * the print STL, moved as fdm_samples.export moves it, is closed (watertight) and its lowest point is on z=0
+    (within the mesh tolerance: over a curved lowest point the triangles lie up to that above it)
+  * the bed face in print orientation: the area of the downward flat faces at the lowest point. A flat bottom face held
+    up to CH_BED above the lowest point by a bulging chamfer or fillet fails; under MIN_BED_FACE_MM2 (a part on a
+    curved face or a small spot) is marked "small bed contact" and passes, since 02_rules.md 5 lets a convex visible
+    face go down (the rationale then says it needs a brim). Inlays print in their parent and are not measured
   * part fits the bed (X/Y/Z extents)
   * a part with qty > 1 holds qty separate solids (copies that touch must not fuse)
   * one copy of a printed part is one solid (a feature that does not reach the part prints loose)
   * ground contact in the assembled state: width and area of the slice at z=0
+  * STEP colours: the assembly STEP that export writes, read back, gives every part its colour from the design
+    (within 0.01 in sRGB), on the part or on each of its solids (a part of several solids)
   * motions: a hinge (rotation) or a slide (translation) of one part against another, overlap at
     each position. --hinge and --slide expect no overlap anywhere; the motions in a model.json next to
     the --module file also say where a stop or a snap must touch (see motion_check)
@@ -32,17 +39,118 @@ import cadquery as cq                      # noqa: E402
 import fdm_samples as fs                  # noqa: E402
 
 
-def mesh_check(wp):
+def mesh_check(wp, low_corner):
+    """The print STL as export() writes it, moved by the low corner of the shape (fdm_samples.print_low_corner):
+    (closed, extents, z of its lowest point), or Nones without trimesh."""
     try:
         import trimesh
     except ImportError:
-        return None, None
+        return None, None, None
     with tempfile.TemporaryDirectory() as d:
         f = os.path.join(d, "p.stl")
-        bb = wp.val().BoundingBox()
-        cq.exporters.export(wp.translate((-bb.xmin, -bb.ymin, -bb.zmin)), f, tolerance=0.05, angularTolerance=0.2)
+        cq.exporters.export(wp.translate(fs.bed_shift(wp.val(), low_corner)), f,
+                            tolerance=fs.STL_TOLERANCE, angularTolerance=fs.STL_ANGULAR_TOLERANCE)
         m = trimesh.load(f)
-        return m.is_watertight, m.extents
+        return m.is_watertight, m.extents, float(m.bounds[0][2])
+
+
+ON_BED_MM = 0.005
+MIN_BED_FACE_MM2 = 30.0
+
+
+def bed_faces(shape, zmin):
+    """Flat area on the bed of a print-oriented shape whose lowest point is at zmin, and the largest flat face held
+    just off it (zmin from fdm_samples.print_low_corner).
+
+    Counts the planar faces that face down (normal -Z). On the bed: those within ON_BED_MM of the lowest point. Held off:
+    the largest of those above it by no more than CH_BED, the bed-side chamfer; a face that close above the bottom is
+    meant to lie on the bed, and what holds it off is a chamfer or a fillet that bulges below it, not a foot.
+    Returns (area on the bed in mm2, (gap in mm, area in mm2) of the face held off or None)."""
+    on_bed, held = 0.0, None
+    for f in shape.Faces():
+        if f.geomType() != "PLANE" or f.normalAt().z > -0.999:
+            continue
+        gap, area = f.Center().z - zmin, f.Area()
+        if gap <= ON_BED_MM:
+            on_bed += area
+        elif gap <= fs.CH_BED and (held is None or area > held[1]):
+            held = (gap, area)
+    return on_bed, held
+
+
+def step_colours(path):
+    """The colours in a STEP file, read back as a CAD program reads them: {part name: [(r, g, b) or None, ...]} (sRGB).
+
+    A part's colour sits on its label, or (a part of several solids: qty > 1, an inlay of dots) on each solid of it;
+    then the list holds one entry per solid, None for a solid without a colour."""
+    from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
+    from OCP.STEPCAFControl import STEPCAFControl_Reader
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDataStd import TDataStd_Name
+    from OCP.TDF import TDF_Label, TDF_LabelSequence
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.XCAFDoc import XCAFDoc_ColorSurf, XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
+
+    doc = TDocStd_Document(TCollection_ExtendedString("XmlOcaf"))
+    reader = STEPCAFControl_Reader()
+    reader.SetColorMode(True)
+    reader.SetNameMode(True)
+    reader.ReadFile(path)
+    reader.Transfer(doc)
+    colour_tool = XCAFDoc_DocumentTool.ColorTool_s(doc.Main())
+
+    def labels(fill, label):
+        seq = TDF_LabelSequence()
+        fill(label, seq)
+        return [seq.Value(i) for i in range(1, seq.Length() + 1)]
+
+    def colour(label):
+        c = Quantity_Color()
+        return c.Values(Quantity_TOC_sRGB) if colour_tool.GetColor_s(label, XCAFDoc_ColorSurf, c) else None
+
+    def name(label):
+        attr = TDataStd_Name()
+        return attr.Get().ToExtString() if label.FindAttribute(TDataStd_Name.GetID_s(), attr) else None
+
+    found = {}
+    free = TDF_LabelSequence()
+    XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()).GetFreeShapes(free)
+    for top in (free.Value(i) for i in range(1, free.Length() + 1)):
+        for comp in labels(XCAFDoc_ShapeTool.GetComponents_s, top):
+            ref = TDF_Label()
+            XCAFDoc_ShapeTool.GetReferredShape_s(comp, ref)
+            own = colour(comp) or colour(ref)
+            subs = labels(XCAFDoc_ShapeTool.GetSubShapes_s, ref)
+            found[name(comp) or name(ref)] = [own] if own or not subs else [colour(s) for s in subs]
+    return found
+
+
+SRGB_TOLERANCE = 0.01
+
+
+def written_step_colours(name, parts):
+    """The colours of the design's STEP assembly as export() writes it, read back (step_colours)."""
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, f"{name}_assembly.step")
+        fs.assembly(name, parts).export(path)
+        return step_colours(path)
+
+
+def step_colour_problems(parts, found):
+    """Each part whose colour in found (step_colours) is missing, on the part or on any of its solids, or differs from
+    its colour in the design by more than SRGB_TOLERANCE in a channel."""
+    problems = []
+    for n, p in parts.items():
+        colours = found.get(n)
+        if colours is None:
+            problems.append(f"{n}: not in the STEP file")
+        elif None in colours:
+            problems.append(f"{n}: no colour" + (f" on {colours.count(None)} of {len(colours)} solids"
+                                                  if len(colours) > 1 else ""))
+        elif any(max(abs(a - b) for a, b in zip(c, p.color)) > SRGB_TOLERANCE for c in colours):
+            got = ", ".join(sorted({"({:.3f}, {:.3f}, {:.3f})".format(*c) for c in colours}))
+            problems.append(f"{n}: colour {got} in the STEP file but {tuple(p.color)} in the design")
+    return problems
 
 
 def ground_contact(parts, thickness=0.05):
@@ -144,17 +252,34 @@ def check(name, bed, motions=()):
             ok &= flag == ""
             print(f"  {n:22s} valid={valid} bought part, not printed{flag}")
             continue
-        wt, ext = mesh_check(p.prn)
+        corner = fs.print_low_corner(p.prn.val())
+        wt, ext, z0 = mesh_check(p.prn, corner)
         fits = ext is None or all(e <= bed + 1e-6 for e in ext)
+        sits = z0 is None or abs(z0) <= fs.STL_TOLERANCE
         # copies that touch fuse in a union: then the tools cannot tell them apart
         fused = p.qty > 1 and len(v.Solids()) != p.qty * len(p.prn.val().Solids())
         # one printed part is one solid: a second solid is a piece that a union did not join (it prints loose);
         # an inlay (anchored to its parent) is printed into the parent and may be many dots
         loose = p.anchor is None and len(p.prn.val().Solids()) > 1
-        flag = "" if (valid and wt in (True, None) and fits and not fused and not loose) else "  <-- CHECK"
-        ok &= flag == ""
+        on_bed, held = bed_faces(p.prn.val(), corner[2]) if p.anchor is None else (None, None)
+        held_off = held is not None and held[1] > on_bed
+        good = valid and wt in (True, None) and fits and sits and not fused and not loose and not held_off
+        small = on_bed is not None and on_bed < MIN_BED_FACE_MM2
+        flag = "  <-- CHECK" if not good else ("  <-- small bed contact" if small else "")
+        ok &= good
         ext_s = "x".join(f"{e:.1f}" for e in ext) if ext is not None else "n/a"
-        print(f"  {n:22s} valid={valid} watertight={wt} print_extent={ext_s} fits_bed({bed})={fits}{flag}")
+        bed_s = f" bed_face={on_bed:.0f}mm2" if on_bed is not None else ""
+        print(f"  {n:22s} valid={valid} watertight={wt} print_extent={ext_s} fits_bed({bed})={fits}{bed_s}{flag}")
+        if not sits:
+            print(f"    the lowest point of the print STL is at z={z0:.3f}, not on the bed (within {fs.STL_TOLERANCE} mm,"
+                  " the mesh tolerance)")
+        if held_off:
+            print(f"    the largest bottom face ({held[1]:.0f} mm2) is {held[0]:.3f} mm above the lowest point: a chamfer"
+                  " or fillet bulges below it, so the face does not lie on the bed")
+        elif small:
+            print(f"    {on_bed:.0f} mm2 of flat face on the bed (under {MIN_BED_FACE_MM2:.0f}): the part stands on"
+                  + (" a curved face" if on_bed == 0 else " a small spot") + "; a convex visible face may go down"
+                  " (references/02_rules.md 5), but say in the rationale that it needs a brim, or give it a flat face")
         if fused:
             print(f"    qty {p.qty} but the assembled shape has {len(v.Solids())} solid(s): copies fused in a union;"
                   " build them with fdm_samples.copies()")
@@ -175,6 +300,11 @@ def check(name, bed, motions=()):
     area, w, d, narrow = ground_contact(parts)
     print(f"  ground contact (assembled, lowest z): area {area:.0f} mm2, span {w:.1f} x {d:.1f} mm, "
           f"narrowest patch {narrow:.1f} mm" + ("  <-- line contact? (ignore for wall-mounted parts)" if narrow < 5 else ""))
+    colour_problems = step_colour_problems(parts, written_step_colours(name, parts))
+    print("  STEP colours:", "every part as in the design" if not colour_problems else "  <-- CHECK")
+    for c in colour_problems:
+        print("    " + c)
+    ok &= not colour_problems
     for m in motions:
         if not (m["part"] in parts and m["against"] in parts):
             print(f"  motion {m['part']} against {m['against']} skipped: the parts are not in this design")
