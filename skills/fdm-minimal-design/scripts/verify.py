@@ -16,8 +16,9 @@ Checks
   * one copy of a printed part is one solid (a feature that does not reach the part prints loose)
   * ground contact in the assembled state: width and area of the slice at z=0
   * motions: a hinge (rotation) or a slide (translation) of one part against another, overlap at
-    each position. --hinge and --slide expect no overlap anywhere; the motions in a model.json next to
-    the --module file also say where a stop or a snap must touch (see motion_check)
+    each position. --hinge and --slide expect no overlap anywhere; the motions of a sample
+    (fdm_samples.SAMPLE_MOTIONS) and those in a model.json next to the --module file also say where
+    a stop or a snap must touch (see motion_check)
 
 Bought parts (Part(ref=True)) are checked for validity and interference, not as prints.
 """
@@ -188,6 +189,13 @@ def check(name, bed, motions=()):
     return ok
 
 
+def recorded_motions(name, meta):
+    """The motions written down for a design: in the model.json of the --module file, else in SAMPLE_MOTIONS."""
+    if name == meta.get("id"):
+        return meta.get("motions", [])
+    return fs.SAMPLE_MOTIONS.get(name, [])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("names", nargs="*")
@@ -203,7 +211,7 @@ def main():
     if not names:
         ap.error("give sample names or --all")
     extra = [parse_motion(k, v) for k, v in (("hinge", a.hinge), ("slide", a.slide)) if v]
-    results = [check(n, a.bed, (meta.get("motions", []) if n == meta.get("id") else []) + extra) for n in names]
+    results = [check(n, a.bed, recorded_motions(n, meta) + extra) for n in names]
     sys.exit(0 if all(results) else 1)
 
 

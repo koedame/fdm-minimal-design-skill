@@ -9,6 +9,11 @@
     {"name": "lid", "qty": 1, "orientation": "Top face down", "material": "PETG or PLA, matte"}
   ],
   "mechanisms": ["Screw lid"],
+  "motions": [
+    {"part": "lid", "against": "body", "slide": [0, 0, 1], "free": [0], "stop": [1.0]},
+    {"part": "lid", "against": "body", "slide": [0, 0, -1], "stop": [0.3]},
+    {"part": "lid", "against": "body", "slide": [1, 0, 0], "free": [0.2], "stop": [1.0]}
+  ],
   "tags": ["kitchen", "container", "food"],
   "printed": false,
   "license": "CC-BY-4.0"
